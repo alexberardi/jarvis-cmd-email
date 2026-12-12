@@ -47,6 +47,11 @@ from jarvis_command_sdk import (
 # follow-up ("mark those as read"). Import defensively so the command still
 # loads on an older node — it just won't offer the voice follow-up there.
 try:
+    from jarvis_command_sdk import CHECKIN_ITEMS, CheckinItem, ContextResult, checkin_items_operation, checkin_items_result
+except ImportError:  # pragma: no cover - pre-0.24.0 SDK: no check-in, everything else works
+    CHECKIN_ITEMS = None
+
+try:
     from jarvis_command_sdk import ReferenceableItem
 except ImportError:  # pragma: no cover - only hit on pre-0.4.0 nodes
     ReferenceableItem = None
@@ -84,6 +89,9 @@ _TRIAGE_RESULT_TEMPLATES = {
 
 # Unread emails pulled into the triage interactive list.
 _TRIAGE_MAX_RESULTS = 25
+
+# Unread emails offered to Jarvis's check-in each hour.
+_CHECKIN_MAX_RESULTS = 25
 
 # Subscription cleanup scan — aged-unread mail over a 90-day window. Gmail
 # prefilters to bulk-mail categories; IMAP has no categories, so the 7-day
@@ -960,6 +968,32 @@ class EmailCommand(IJarvisCommand):
         )
 
     # -- Action implementations -------------------------------------------------
+
+    # ── Jarvis's check-in (jarvis-server docs/autonomy/ALWAYS-ON.md) ──────────
+
+    @property
+    def context_operations(self):
+        if CHECKIN_ITEMS is None:
+            return []
+        return [checkin_items_operation("Unread mail in your inbox")]
+
+    def execute_context_operation(self, operation, params):
+        """The member's unread inbox mail, newest first, for the check-in. The node runs this as
+        the member, so the mailbox is theirs. Bulk and promotional mail is left out; nothing is
+        marked read."""
+        if CHECKIN_ITEMS is None or operation != CHECKIN_ITEMS:
+            return super().execute_context_operation(operation, params)
+        try:
+            emails = self._get_service().search("is:unread in:inbox", max_results=_CHECKIN_MAX_RESULTS)
+        except Exception as exc:  # no mailbox for this member, or it's unreachable
+            return ContextResult.failed(f"mailbox unavailable: {exc}")
+        return checkin_items_result(
+            CheckinItem(id=e.id, kind="email", title=e.subject or "(no subject)",
+                        sender=e.sender_name or e.sender, snippet=e.snippet or "",
+                        when=e.date.isoformat() if e.date else "")
+            for e in emails
+            if e.id and not getattr(e, "is_promotional", False)
+        )
 
     def _get_service(self):
         """Construct the email service for the configured provider."""
