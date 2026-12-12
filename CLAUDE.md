@@ -23,3 +23,5 @@ python -m pytest tests
 - adds a secret (`JarvisSecret`) or a new outbound host, or is marked "needs review" by its author.
 
 **Releases are the user's.** Tagging `v<version>` and submitting to Pantry are always done by the user: never push a tag or submit. Never merge someone else's PR, never force-push to `main`.
+
+**Every fix bumps the version.** A change meant to reach users also bumps `version` in `jarvis_package.yaml` in the same PR (patch for a fix, minor for a feature). Pantry does not watch GitHub: a merge reaches users only when the user resubmits the repo, and Pantry needs a new version to publish it. Because the PR changes `jarvis_package.yaml`, it waits for the user's review.
