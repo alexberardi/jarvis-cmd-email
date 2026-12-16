@@ -183,6 +183,27 @@ class TestImapConnectionErrors:
             _make_imap().send("a@b.com", "subject", "body")
         assert "smtp.local:1025" in str(ei.value)
 
+    @pytest.mark.parametrize("port,cls,starttls", [(465, "SMTP_SSL", False), (587, "SMTP", True)])
+    def test_smtp_tls_follows_the_port(self, monkeypatch, port, cls, starttls):
+        conn = MagicMock()
+        conn.__enter__.return_value = conn
+        made = {}
+
+        def factory(name):
+            def make(host, p):
+                made["cls"], made["port"] = name, p
+                return conn
+            return make
+
+        monkeypatch.setattr(_imap_mod.smtplib, "SMTP", factory("SMTP"))
+        monkeypatch.setattr(_imap_mod.smtplib, "SMTP_SSL", factory("SMTP_SSL"))
+        svc = _make_imap()
+        svc.smtp_port = port
+        svc.send("a@b.com", "subject", "body")
+        assert made == {"cls": cls, "port": port}
+        assert conn.starttls.called is starttls
+        conn.send_message.assert_called_once()
+
     def test_non_connection_search_failure_keeps_returning_empty(self, monkeypatch):
         # IMAP4.error AFTER connect (mid-command) is not a connection-step
         # failure — today's swallow-to-[] behavior stays.

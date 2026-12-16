@@ -392,15 +392,18 @@ class ImapEmailService:
             return False
 
     def _smtp_send(self, msg: MIMEText) -> None:
-        """Send a MIME message via SMTP with STARTTLS.
+        """Send a MIME message via SMTP: implicit TLS on port 465, else STARTTLS.
 
         Raises:
             EmailConnectionError: When the SMTP server can't be reached or the
                 connection drops (smtplib's exceptions subclass OSError).
         """
         try:
-            with smtplib.SMTP(self.smtp_host, self.smtp_port) as smtp:
-                smtp.starttls()
+            implicit = int(self.smtp_port) == 465  # submissions (RFC 8314): TLS from the first byte
+            smtp_cls = smtplib.SMTP_SSL if implicit else smtplib.SMTP
+            with smtp_cls(self.smtp_host, self.smtp_port) as smtp:
+                if not implicit:
+                    smtp.starttls()
                 smtp.login(self.username, self.password)
                 smtp.send_message(msg)
         except (smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected) as e:
