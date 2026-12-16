@@ -376,3 +376,19 @@ class TestCallbackConnectionFailure:
 
         assert resp.context_data["message"] == "Unsubscribed from 0 of 1."
         assert resp.context_data["detail_lines"] == ["Promo — failed"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_envelope_parts_in_any_order(reverse):
+    # GreenMail answers BODY[TEXT] before RFC822.HEADER; IMAP allows either order.
+    header = (b"9 (UID 9 FLAGS (\\Seen) RFC822.HEADER {60}",
+              b"From: Sam Okafor <sam@demo.test>\r\nSubject: the photos\r\n\r\n")
+    text = (b" BODY[TEXT]<0> {20}", b"Did you send them?\r\n")
+    parts = [text, header] if reverse else [header, text]
+    conn = MagicMock()
+    conn.uid.return_value = ("OK", parts + [b")"])
+    msg = _make_imap()._fetch_envelope(conn, b"9")
+    assert msg.subject == "the photos"
+    assert msg.sender_name == "Sam Okafor"
+    assert msg.snippet == "Did you send them?"
+    assert msg.is_unread is False

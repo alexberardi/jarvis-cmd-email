@@ -434,17 +434,22 @@ class ImapEmailService:
         if status != "OK" or not data or data[0] is None:
             return None
 
-        # data layout: [(b'<seq> (UID <uid> FLAGS ...', header_bytes), (b'...', snippet_bytes), b')']
-        header_bytes = data[0][1]
-        flags_data = data[0][0]
-
-        # Snippet from body peek (up to 200 bytes)
-        snippet = ""
-        if len(data) > 1 and data[1] is not None:
-            if isinstance(data[1], tuple) and len(data[1]) > 1:
-                snippet_bytes = data[1][1]
-                snippet = snippet_bytes.decode("utf-8", errors="replace").strip()
+        # data: (prefix, bytes) pairs plus b')'. A server may answer the items in any order
+        # (GreenMail sends BODY[TEXT] first), so each part is found by its label.
+        header_bytes, snippet, prefixes = None, "", []
+        for part in data:
+            if not isinstance(part, tuple) or len(part) < 2:
+                continue
+            label = part[0] if isinstance(part[0], bytes) else str(part[0]).encode()
+            prefixes.append(label)
+            if b"RFC822.HEADER" in label.upper():
+                header_bytes = part[1]
+            elif b"BODY[TEXT]" in label.upper():
+                snippet = part[1].decode("utf-8", errors="replace").strip()
                 snippet = re.sub(r"\s+", " ", snippet)[:150]
+        if header_bytes is None:
+            return None
+        flags_data = b" ".join(prefixes)
 
         msg = email_lib.message_from_bytes(header_bytes)
         uid_str = uid.decode("ascii") if isinstance(uid, bytes) else str(uid)
