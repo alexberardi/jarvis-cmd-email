@@ -1980,6 +1980,49 @@ class EmailCommand(IJarvisCommand):
         """Dismiss a smart-reply draft. No side effects — the chip just checks off."""
         return CommandResponse.final_response(context_data={"message": "Dismissed."})
 
+    @callback("checkin_draft")
+    def checkin_draft(self, data: dict, request_info: RequestInformation) -> CommandResponse:
+        """The server's check-in asks for a reply draft to one message it sorted as needing an
+        answer (jarvis-server decision 2026-12-16-checkin-drafts-and-reminders). The same draft
+        and Send/Ignore inbox card as the smart-reply agent, under its record, so one message
+        never gets two drafts. Nothing is sent: Send on the card is the confirmation.
+
+        Input ``{message_id}``; answers ``context_data.drafted``: whether a draft is waiting.
+        """
+        from email_shared.reply_drafts import (
+            DRAFT_BODY_CHARS,
+            already_handled,
+            already_posted,
+            generate_draft_status,
+            mark_declined,
+            mark_posted,
+            post_reply_item,
+        )
+
+        message_id = str(data.get("message_id") or "").strip()
+        uid = request_info.user_id
+        if not message_id or not uid:
+            return CommandResponse.error_response(error_details="checkin_draft needs a message_id and a user.")
+        if already_handled(uid, message_id):
+            return CommandResponse.final_response(context_data={"drafted": already_posted(uid, message_id)})
+        try:
+            full = self._get_service().fetch_message(message_id, max_body_chars=DRAFT_BODY_CHARS)
+        except (ValueError, EmailConnectionError) as e:
+            return CommandResponse.error_response(error_details=str(e))
+        if not full:
+            return CommandResponse.error_response(error_details="message not found")
+        status, draft = generate_draft_status(full)
+        if status == "no_llm":  # transient: not recorded, the check-in doesn't ask again for this mail
+            return CommandResponse.error_response(error_details="no model to write the draft")
+        if status != "ok":  # the model says it needs no reply
+            mark_declined(uid, full.id)
+            return CommandResponse.final_response(context_data={"drafted": False})
+        tag = post_reply_item(uid, full, draft, title=f"Reply ready — {full.sender_name or full.sender}", reason="checkin")
+        if tag != "ok":
+            return CommandResponse.error_response(error_details=f"inbox post failed: {tag}")
+        mark_posted(uid, full.id)
+        return CommandResponse.final_response(context_data={"drafted": True, "message": "Reply drafted."})
+
     # -- Helpers ----------------------------------------------------------------
 
     def _resolve_index(self, email_index: int) -> EmailMessage | CommandResponse:
