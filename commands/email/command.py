@@ -51,6 +51,12 @@ try:
 except ImportError:  # pragma: no cover - pre-0.24.0 SDK: no check-in, everything else works
     CHECKIN_ITEMS = None
 
+# Board tiles with row buttons came with SDK 0.27.0; on an older node the command offers no tile.
+try:
+    from jarvis_command_sdk import BoardTile, ListTile, TileButton, TileNotice, TileRow
+except ImportError:  # pragma: no cover - older SDK
+    BoardTile = None
+
 try:
     from jarvis_command_sdk import ReferenceableItem
 except ImportError:  # pragma: no cover - only hit on pre-0.4.0 nodes
@@ -229,6 +235,16 @@ def _as_utc(dt: datetime) -> datetime:
 
 
 _EMAIL_ADDRESS_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _age(delta: timedelta) -> str:
+    """How old a message is, for the tile: 12m, 5h, 3d."""
+    minutes = max(0, int(delta.total_seconds() // 60))
+    if minutes < 60:
+        return f"{minutes}m"
+    if minutes < 24 * 60:
+        return f"{minutes // 60}h"
+    return f"{minutes // (24 * 60)}d"
 
 
 class EmailCommand(IJarvisCommand):
@@ -993,6 +1009,66 @@ class EmailCommand(IJarvisCommand):
                         when=e.date.isoformat() if e.date else "")
             for e in emails
             if e.id and not getattr(e, "is_promotional", False)
+        )
+
+    # ── Board tile (jarvis-server docs/PACKAGE-TILES.md) ──────────────────────
+
+    @property
+    def board_tiles(self) -> list:
+        if BoardTile is None or "buttons" not in getattr(TileRow, "__dataclass_fields__", {}):
+            return []
+        now = datetime(2026, 12, 16, 15, 0, tzinfo=timezone.utc)
+        sample = [
+            ("Dana Whitfield", "Q1 planning notes before Thursday", timedelta(minutes=12)),
+            ("Riverside Dental", "Reminder: cleaning on Jan 8 at 9:30", timedelta(hours=2)),
+            ("Marcus Lee", "Re: cabin weekend, who's bringing the grill?", timedelta(hours=5)),
+            ("City Library", "Your hold is ready for pickup", timedelta(days=1)),
+        ]
+        return [BoardTile(
+            id="unread",
+            title="Unread email",
+            shape="list",
+            description="Your unread inbox mail, newest first, with an Archive button on each",
+            scope="personal",
+            refresh_seconds=300,
+            preview=ListTile(rows=[
+                self._tile_row(f"sample-{i}", sender, subject, now - age, now)
+                for i, (sender, subject, age) in enumerate(sample)
+            ], empty="No unread email"),
+        )]
+
+    @staticmethod
+    def _tile_row(msg_id: str, sender: str, subject: str, date: datetime | None, now: datetime):
+        subject = subject or "(no subject)"
+        age = _age(now - _as_utc(date)) if date else ""
+        return TileRow(
+            sender,
+            f"{subject} · {age}" if age else subject,
+            "email-outline",
+            # The mobile triage list's archive: same callback, same payload.
+            buttons=[TileButton(id=f"archive-{msg_id}", label="Archive", callback="triage_archive",
+                                data={"selected": [{"key": msg_id}], "context": {"subjects": {msg_id: subject}}})],
+        )
+
+    def tile_data(self, tile_id: str, params: dict[str, Any], request_info: RequestInformation):
+        """The viewer's unread inbox mail. The node runs this as the viewer, so the user-scoped
+        mailbox secrets are theirs."""
+        if tile_id != "unread":
+            raise ValueError(f"Unknown tile {tile_id!r}")
+        notice = TileNotice("Connect your email in the Jarvis app to see your unread mail")
+        # Same test as run(): Gmail needs its token; IMAP's factory raises without a login.
+        if get_email_provider() == "gmail" and not self._storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user"):
+            return notice
+        try:
+            service = self._get_service()
+        except ValueError:  # IMAP provider without a login
+            return notice
+        # shortcut: fetches only the 5 rows shown, so no "and N more"; count unread if people want it.
+        emails = service.search("is:unread in:inbox", max_results=5)
+        now = datetime.now(timezone.utc)
+        return ListTile(
+            rows=[self._tile_row(e.id, e.sender_name or e.sender, e.subject, e.date, now) for e in emails],
+            empty="No unread email",
         )
 
     def _get_service(self):
@@ -1810,6 +1886,8 @@ class EmailCommand(IJarvisCommand):
             else:
                 failed += 1
 
+        if detail_lines and hasattr(self, "tiles_changed"):  # SDK 0.28.0: the unread tile catches up
+            self.tiles_changed()
         message = _TRIAGE_RESULT_TEMPLATES[verb].format(n=len(detail_lines))
         if failed:
             message += f" {failed} failed."
