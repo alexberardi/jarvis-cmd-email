@@ -1,0 +1,90 @@
+"""Gmail-first setup: a Gmail user sees only the provider choice (and the
+optional client ID), an IMAP-provider user sees the IMAP/SMTP fields, and the
+setup guide leads with Connect Gmail."""
+
+import importlib.util
+import os
+import sys
+
+import pytest
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_HERE, ".."))
+
+
+def _load_module():
+    path = os.path.join(_HERE, "..", "commands", "email", "command.py")
+    spec = importlib.util.spec_from_file_location("email_cmd_setup_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+mod = _load_module()
+
+IMAP_FIELDS = [
+    "EMAIL_PROVIDER", "IMAP_HOST", "IMAP_PORT", "IMAP_USERNAME",
+    "IMAP_PASSWORD", "SMTP_HOST", "SMTP_PORT", "IMAP_USE_SSL",
+]
+
+
+def shown(secrets, provider):
+    values = {"EMAIL_PROVIDER": provider} if provider else {}
+    return [s.key for s in secrets if s.is_shown(values)]
+
+
+@pytest.mark.parametrize("provider,expected", [
+    (None, ["EMAIL_PROVIDER"]),
+    ("gmail", ["EMAIL_PROVIDER", "GMAIL_CLIENT_ID"]),
+    *[(p, IMAP_FIELDS) for p in ("yahoo", "outlook", "proton", "fastmail", "imap")],
+])
+def test_fields_shown_per_provider(provider, expected):
+    assert shown(mod.EmailCommand().required_secrets, provider) == expected
+
+
+def test_hidden_imap_fields_not_reported_missing_for_gmail():
+    cmd = mod.EmailCommand()
+    missing = [s.key for s in cmd.required_secrets
+               if s.required and s.is_shown({}) and not {}.get(s.key)]
+    assert missing == []
+    missing = [s.key for s in cmd.required_secrets
+               if s.required and s.is_shown({"EMAIL_PROVIDER": "yahoo"})]
+    assert missing == ["IMAP_USERNAME", "IMAP_PASSWORD"]
+
+
+def test_all_possible_secrets_agree_with_required():
+    cmd = mod.EmailCommand()
+    possible = {s.key: s.show_when for s in cmd.all_possible_secrets}
+    for s in cmd.required_secrets:
+        assert possible[s.key] == s.show_when, s.key
+
+
+def test_presets_unchanged():
+    provider = mod.EmailCommand().required_secrets[0]
+    assert provider.presets == {
+        "yahoo": {"IMAP_HOST": "imap.mail.yahoo.com", "IMAP_PORT": "993",
+                  "IMAP_USE_SSL": "true", "SMTP_HOST": "smtp.mail.yahoo.com", "SMTP_PORT": "465"},
+        "outlook": {"IMAP_HOST": "outlook.office365.com", "IMAP_PORT": "993",
+                    "IMAP_USE_SSL": "true", "SMTP_HOST": "smtp.office365.com", "SMTP_PORT": "587"},
+        "fastmail": {"IMAP_HOST": "imap.fastmail.com", "IMAP_PORT": "993",
+                     "IMAP_USE_SSL": "true", "SMTP_HOST": "smtp.fastmail.com", "SMTP_PORT": "465"},
+        "proton": {"IMAP_HOST": "127.0.0.1", "IMAP_PORT": "1143",
+                   "IMAP_USE_SSL": "false", "SMTP_HOST": "127.0.0.1", "SMTP_PORT": "1025"},
+    }
+
+
+def test_setup_guide_leads_with_connect_gmail():
+    guide = mod.EmailCommand().setup_guide
+    first = guide.strip().splitlines()[0]
+    assert "Connect Gmail" in first
+    opening = guide.split("Outlook")[0]
+    assert "IMAP" not in opening and "OAuth" not in opening
+    for name in ("Outlook", "Yahoo", "Proton", "Fastmail"):
+        assert name in guide
+
+
+@pytest.mark.parametrize("provider,has_auth", [("gmail", True), ("yahoo", False)])
+def test_authentication_only_for_gmail(monkeypatch, provider, has_auth):
+    monkeypatch.setattr(mod, "get_email_provider", lambda: provider)
+    auth = mod.EmailCommand().authentication
+    assert (auth is not None and auth.provider == "google_gmail") == has_auth
