@@ -247,6 +247,13 @@ def _age(delta: timedelta) -> str:
     return f"{minutes // (24 * 60)}d"
 
 
+# Gmail is the default (no provider set), so the IMAP/SMTP fields stay hidden
+# until the user picks another provider.
+_IMAP_PROVIDERS = ["yahoo", "outlook", "proton", "fastmail", "imap"]
+_SHOW_IMAP = {"EMAIL_PROVIDER": _IMAP_PROVIDERS}
+_SHOW_GMAIL = {"EMAIL_PROVIDER": ["gmail"]}
+
+
 class EmailCommand(IJarvisCommand):
 
     def __init__(self) -> None:
@@ -352,6 +359,19 @@ class EmailCommand(IJarvisCommand):
             "NEVER send an email without explicit user intent — when in doubt, use 'list' or 'read'",
         ]
 
+    @property
+    def setup_guide(self) -> str | None:
+        return """**Connect Gmail** — tap **Connect Gmail** and sign in with your Google account. That's it: there is nothing to type.
+
+**Use Outlook, Yahoo, Proton or Fastmail?** Pick it under **Email Provider**. The server settings fill in for you; you only enter your email address and a password.
+
+- **Outlook** and **Yahoo**: use an *app password* (create one in your account's security settings), not your normal password.
+- **Fastmail**: create an *app password* under Settings → Privacy & Security.
+- **Proton Mail**: install and sign in to **Proton Mail Bridge** on the computer running Jarvis, then use the username and password Bridge shows you.
+
+**Another email service?** Pick **imap** under Email Provider and enter the IMAP and SMTP server details your provider gives you.
+"""
+
     # -- Secrets & Auth ---------------------------------------------------------
 
     def _get_client_id(self) -> str:
@@ -386,54 +406,59 @@ class EmailCommand(IJarvisCommand):
                 },
             ),
         ]
-        provider = get_email_provider()
-        if provider != "gmail":
-            base.extend([
-                JarvisSecret(
-                    "IMAP_HOST", "IMAP server hostname",
-                    "user", "string", required=False, is_sensitive=False,
-                    friendly_name="IMAP Host",
-                ),
-                JarvisSecret(
-                    "IMAP_PORT", "IMAP server port (993 for SSL, 1143 for STARTTLS)",
-                    "user", "string", required=False, is_sensitive=False,
-                    friendly_name="IMAP Port",
-                ),
-                JarvisSecret(
-                    "IMAP_USERNAME", "IMAP/SMTP login username (full email address)",
-                    "user", "string", is_sensitive=False,
-                    friendly_name="IMAP Username",
-                ),
-                JarvisSecret(
-                    "IMAP_PASSWORD", "IMAP/SMTP login password",
-                    "user", "string", is_sensitive=True,
-                    friendly_name="IMAP Password",
-                ),
-                JarvisSecret(
-                    "SMTP_HOST", "SMTP server hostname",
-                    "user", "string", required=False, is_sensitive=False,
-                    friendly_name="SMTP Host",
-                ),
-                JarvisSecret(
-                    "SMTP_PORT", "SMTP server port",
-                    "user", "string", required=False, is_sensitive=False,
-                    friendly_name="SMTP Port",
-                ),
-                JarvisSecret(
-                    "IMAP_USE_SSL", "Use SSL instead of STARTTLS",
-                    "user", "string", required=False, is_sensitive=False,
-                    friendly_name="Use SSL",
-                ),
-            ])
-        else:
-            base.append(
-                JarvisSecret(
-                    "GMAIL_CLIENT_ID",
-                    "Google OAuth client ID for Gmail (optional — a default is provided)",
-                    "integration", "string", required=False, is_sensitive=False,
-                    friendly_name="Client ID (optional)",
-                ),
-            )
+        base.extend([
+            JarvisSecret(
+                "IMAP_HOST", "IMAP server hostname",
+                "user", "string", required=False, is_sensitive=False,
+                friendly_name="IMAP Host",
+                show_when=_SHOW_IMAP,
+            ),
+            JarvisSecret(
+                "IMAP_PORT", "IMAP server port (993 for SSL, 1143 for STARTTLS)",
+                "user", "string", required=False, is_sensitive=False,
+                friendly_name="IMAP Port",
+                show_when=_SHOW_IMAP,
+            ),
+            JarvisSecret(
+                "IMAP_USERNAME", "IMAP/SMTP login username (full email address)",
+                "user", "string", is_sensitive=False,
+                friendly_name="IMAP Username",
+                show_when=_SHOW_IMAP,
+            ),
+            JarvisSecret(
+                "IMAP_PASSWORD", "IMAP/SMTP login password",
+                "user", "string", is_sensitive=True,
+                friendly_name="IMAP Password",
+                show_when=_SHOW_IMAP,
+            ),
+            JarvisSecret(
+                "SMTP_HOST", "SMTP server hostname",
+                "user", "string", required=False, is_sensitive=False,
+                friendly_name="SMTP Host",
+                show_when=_SHOW_IMAP,
+            ),
+            JarvisSecret(
+                "SMTP_PORT", "SMTP server port",
+                "user", "string", required=False, is_sensitive=False,
+                friendly_name="SMTP Port",
+                show_when=_SHOW_IMAP,
+            ),
+            JarvisSecret(
+                "IMAP_USE_SSL", "Use SSL instead of STARTTLS",
+                "user", "string", required=False, is_sensitive=False,
+                friendly_name="Use SSL",
+                show_when=_SHOW_IMAP,
+            ),
+        ])
+        base.append(
+            JarvisSecret(
+                "GMAIL_CLIENT_ID",
+                "Google OAuth client ID for Gmail (optional — a default is provided)",
+                "integration", "string", required=False, is_sensitive=False,
+                friendly_name="Client ID (optional)",
+                show_when=_SHOW_GMAIL,
+            ),
+        )
         return base
 
     @property
@@ -470,6 +495,7 @@ class EmailCommand(IJarvisCommand):
                 "Google OAuth client ID for Gmail (optional — a default is provided)",
                 "integration", "string", required=False, is_sensitive=False,
                 friendly_name="Client ID (optional)",
+                show_when=_SHOW_GMAIL,
             ),
             JarvisSecret(
                 "GMAIL_ACCESS_TOKEN", "Gmail OAuth access token",
@@ -484,46 +510,55 @@ class EmailCommand(IJarvisCommand):
                 "IMAP_HOST", "IMAP server hostname",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="IMAP Host",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "IMAP_PORT", "IMAP server port (1143 for STARTTLS, 993 for SSL)",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="IMAP Port",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "IMAP_USERNAME", "IMAP/SMTP login username (full email address)",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="IMAP Username",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "IMAP_PASSWORD", "IMAP/SMTP login password",
                 "user", "string", required=False, is_sensitive=True,
                 friendly_name="IMAP Password",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "SMTP_HOST", "SMTP server hostname",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="SMTP Host",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "SMTP_PORT", "SMTP server port",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="SMTP Port",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "IMAP_USE_SSL", "Use SSL instead of STARTTLS for IMAP",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="Use SSL",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "IMAP_ARCHIVE_FOLDER", "IMAP folder name for archive (default: Archive)",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="Archive Folder",
+                show_when=_SHOW_IMAP,
             ),
             JarvisSecret(
                 "IMAP_TRASH_FOLDER", "IMAP folder name for trash (default: Trash)",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="Trash Folder",
+                show_when=_SHOW_IMAP,
             ),
         ]
 
