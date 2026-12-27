@@ -36,6 +36,7 @@ def shown(secrets, provider):
 @pytest.mark.parametrize("provider,expected", [
     (None, ["EMAIL_PROVIDER"]),
     ("gmail", ["EMAIL_PROVIDER", "GMAIL_CLIENT_ID"]),
+    ("microsoft", ["EMAIL_PROVIDER"]),  # the shared Microsoft sign-in: nothing to type
     *[(p, IMAP_FIELDS) for p in ("yahoo", "outlook", "proton", "fastmail", "imap")],
 ])
 def test_fields_shown_per_provider(provider, expected):
@@ -88,3 +89,37 @@ def test_authentication_only_for_gmail(monkeypatch, provider, has_auth):
     monkeypatch.setattr(mod, "get_email_provider", lambda: provider)
     auth = mod.EmailCommand().authentication
     assert (auth is not None and auth.provider == "google_gmail") == has_auth
+
+
+def test_microsoft_asks_the_shared_sign_in_for_mail_scopes_only(monkeypatch):
+    monkeypatch.setattr(mod, "get_email_provider", lambda: "microsoft")
+    auth = mod.EmailCommand().authentication
+    assert (auth.type, auth.provider) == ("oauth", "microsoft")
+    assert auth.scopes == ["Mail.ReadWrite", "Mail.Send"]
+    assert auth.client_id is None or auth.client_id == ""  # Jarvis owns the shared client
+
+
+def test_microsoft_is_an_offered_provider():
+    cmd = mod.EmailCommand()
+    for secrets in (cmd.required_secrets, cmd.all_possible_secrets):
+        assert "microsoft" in secrets[0].enum_values
+    assert "Continue with Microsoft" in cmd.setup_guide
+
+
+def test_manifest_declares_the_microsoft_sign_in():
+    import yaml
+    from jarvis_command_sdk import validate_sign_ins
+    with open(os.path.join(_HERE, "..", "jarvis_package.yaml")) as f:
+        manifest = yaml.safe_load(f)
+    assert validate_sign_ins(manifest) == []
+    assert manifest["sign_ins"] == [{"provider": "microsoft", "setting": {"key": "EMAIL_PROVIDER", "value": "microsoft"}}]
+    assert manifest["min_sdk_version"] == "0.37.0"
+
+
+def test_run_without_a_microsoft_sign_in_says_so(monkeypatch):
+    import jarvis_command_sdk
+    from unittest.mock import MagicMock
+    monkeypatch.setattr(mod, "get_email_provider", lambda: "microsoft")
+    monkeypatch.setattr(jarvis_command_sdk, "get_access_token", lambda provider: None)
+    resp = mod.EmailCommand().run(MagicMock(), action="list")
+    assert not resp.success and "Continue with Microsoft" in resp.error_details

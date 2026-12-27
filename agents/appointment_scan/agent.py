@@ -179,6 +179,8 @@ class AppointmentScanAgent(IJarvisAgent):
         if find_configured_user_ids():
             return []
         provider = get_email_provider()
+        if provider == "microsoft":
+            return []  # no secrets: the token comes from the shared Microsoft sign-in
         if provider != "gmail":
             missing: list[str] = []
             if not _storage.get_secret("IMAP_USERNAME"):

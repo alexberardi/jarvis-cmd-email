@@ -1,18 +1,19 @@
 name: "email"
-display_name: "Email (Gmail & IMAP)"
-description: "Full email management — list, read, search, send, reply, archive, trash, and star; save attachments and stage reply drafts with files. Connect Gmail with one tap, or use Outlook, Yahoo, Proton Mail, Fastmail or any IMAP/SMTP mailbox. Includes VIP alerts and daily digest agent."
-version: "1.7.0"
+display_name: "Email (Gmail, Outlook & IMAP)"
+description: "Full email management — list, read, search, send, reply, archive, trash, and star; save attachments and stage reply drafts with files. Connect Gmail with one tap, sign in to Outlook / Microsoft 365 with your Microsoft account, or use Yahoo, Proton Mail, Fastmail or any IMAP/SMTP mailbox. Includes VIP alerts and daily digest agent."
+version: "1.8.0"
 min_jarvis_version: "0.1.114"
 # Floors enforced at install since node v0.1.114. This package needs the SDK's
 # JarvisInbox (0.3.3), JarvisSecret value_type "user" (0.3.4) and JarvisSecret
-# show_when (0.33.0: the IMAP fields hide for Gmail users).
-min_sdk_version: "0.33.0"
+# show_when (0.33.0: the IMAP fields hide for Gmail users) and sign_ins (0.37.0:
+# Accounts offers Email after a Microsoft sign-in).
+min_sdk_version: "0.37.0"
 license: Apache-2.0
 author:
   github: "alexberardi"
 categories: ["communication", "email"]
 platforms: ["darwin", "linux"]
-keywords: ["email", "gmail", "imap", "inbox", "send", "reply", "archive"]
+keywords: ["email", "gmail", "outlook", "microsoft 365", "imap", "inbox", "send", "reply", "archive"]
 
 # Declared components override directory inference — list ALL of them.
 components:
@@ -29,6 +30,12 @@ components:
     name: appointment_scan
     path: agents/appointment_scan/agent.py
 
+# The shared "Continue with Microsoft" sign-in picks the Microsoft Graph path.
+# Gmail keeps its own Connect Gmail sign-in (never the shared Google client).
+sign_ins:
+  - provider: microsoft
+    setting: {key: EMAIL_PROVIDER, value: microsoft}
+
 packages:
   - name: httpx
   - name: requests
@@ -37,7 +44,7 @@ secrets:
   - key: EMAIL_PROVIDER
     scope: user
     value_type: string
-    description: "Email provider: 'gmail' (default), 'yahoo', 'outlook', 'proton', 'fastmail', or 'imap'"
+    description: "Email provider: 'gmail' (default), 'microsoft' (Outlook / Microsoft 365 via the Microsoft sign-in), 'yahoo', 'outlook' (IMAP app password), 'proton', 'fastmail', or 'imap'"
     is_sensitive: false
   - key: GMAIL_CLIENT_ID
     scope: integration

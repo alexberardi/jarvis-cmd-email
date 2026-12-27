@@ -86,3 +86,19 @@ def test_failed_archive_does_not_refresh_tiles(cmd):
     cmd.tiles_changed = MagicMock()
     cmd.triage_archive({"selected": [{"key": "id-7"}]}, MagicMock())
     cmd.tiles_changed.assert_not_called()
+
+
+def test_microsoft_without_sign_in_is_a_notice(cmd, monkeypatch):
+    monkeypatch.setitem(type(cmd).tile_data.__globals__, "get_email_provider", lambda: "microsoft")
+    cmd._get_service = MagicMock(side_effect=ValueError("Sign in with Microsoft in the Jarvis app"))
+    assert isinstance(cmd.tile_data("unread", {}, MagicMock()), jcs.TileNotice)
+
+
+def test_microsoft_tile_lists_graph_mail(cmd, monkeypatch):
+    monkeypatch.setitem(type(cmd).tile_data.__globals__, "get_email_provider", lambda: "microsoft")
+    cmd._storage.get_secret.return_value = None  # no Gmail token or IMAP login: not needed
+    service = MagicMock()
+    service.search.return_value = [_mail(1, timedelta(minutes=3))]
+    cmd._get_service = MagicMock(return_value=service)
+    data = cmd.tile_data("unread", {}, MagicMock())
+    assert [r.title for r in data.rows] == ["S1"]

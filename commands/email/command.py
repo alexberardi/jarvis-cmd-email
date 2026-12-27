@@ -248,7 +248,7 @@ def _age(delta: timedelta) -> str:
 
 
 # Gmail is the default (no provider set), so the IMAP/SMTP fields stay hidden
-# until the user picks another provider.
+# until the user picks an IMAP provider ("microsoft" signs in, nothing to type).
 _IMAP_PROVIDERS = ["yahoo", "outlook", "proton", "fastmail", "imap"]
 _SHOW_IMAP = {"EMAIL_PROVIDER": _IMAP_PROVIDERS}
 _SHOW_GMAIL = {"EMAIL_PROVIDER": ["gmail"]}
@@ -331,6 +331,8 @@ class EmailCommand(IJarvisCommand):
     @property
     def associated_service(self) -> str:
         provider = get_email_provider()
+        if provider == "microsoft":
+            return "Outlook"
         return "IMAP Email" if provider == "imap" else "Gmail"
 
     @property
@@ -363,7 +365,9 @@ class EmailCommand(IJarvisCommand):
     def setup_guide(self) -> str | None:
         return """**Connect Gmail** — tap **Connect Gmail** and sign in with your Google account. That's it: there is nothing to type.
 
-**Use Outlook, Yahoo, Proton or Fastmail?** Pick it under **Email Provider**. The server settings fill in for you; you only enter your email address and a password.
+**Outlook or Microsoft 365?** Pick **microsoft** under **Email Provider** and tap **Continue with Microsoft** under Accounts. Nothing to type either.
+
+**Use Yahoo, Proton, Fastmail, or Outlook with an app password?** Pick it under **Email Provider**. The server settings fill in for you; you only enter your email address and a password.
 
 - **Outlook** and **Yahoo**: use an *app password* (create one in your account's security settings), not your normal password.
 - **Fastmail**: create an *app password* under Settings → Privacy & Security.
@@ -385,7 +389,7 @@ class EmailCommand(IJarvisCommand):
                 "Email provider",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="Email Provider",
-                enum_values=["gmail", "yahoo", "outlook", "proton", "fastmail", "imap"],
+                enum_values=["gmail", "microsoft", "yahoo", "outlook", "proton", "fastmail", "imap"],
                 presets={
                     "yahoo": {
                         "IMAP_HOST": "imap.mail.yahoo.com", "IMAP_PORT": "993",
@@ -469,7 +473,7 @@ class EmailCommand(IJarvisCommand):
                 "Email provider",
                 "user", "string", required=False, is_sensitive=False,
                 friendly_name="Email Provider",
-                enum_values=["gmail", "yahoo", "outlook", "proton", "fastmail", "imap"],
+                enum_values=["gmail", "microsoft", "yahoo", "outlook", "proton", "fastmail", "imap"],
                 presets={
                     "yahoo": {
                         "IMAP_HOST": "imap.mail.yahoo.com", "IMAP_PORT": "993",
@@ -564,8 +568,13 @@ class EmailCommand(IJarvisCommand):
 
     @property
     def authentication(self) -> AuthenticationConfig | None:
-        if get_email_provider() != "gmail":
-            return None  # Non-gmail providers use username/password secrets, no OAuth
+        provider = get_email_provider()
+        if provider == "microsoft":
+            from email_shared.microsoft_mail_service import SCOPES
+            # Shared sign-in: Jarvis owns the client; the node adds these scopes to it.
+            return AuthenticationConfig(type="oauth", provider="microsoft", scopes=SCOPES)
+        if provider != "gmail":
+            return None  # IMAP providers use username/password secrets, no OAuth
         client_id = self._get_client_id()
         if not client_id:
             return None
@@ -945,7 +954,14 @@ class EmailCommand(IJarvisCommand):
 
         # Auth check — provider-aware
         provider = get_email_provider()
-        if provider != "gmail":
+        if provider == "microsoft":
+            from email_shared.microsoft_mail_service import microsoft_access_token
+            if not microsoft_access_token():
+                return CommandResponse.error_response(
+                    error_details="Outlook not connected. Tap Continue with Microsoft in the Jarvis app.",
+                    context_data={"error": "Not authenticated"},
+                )
+        elif provider != "gmail":
             if not self._storage.get_secret("IMAP_USERNAME", scope="user") or not self._storage.get_secret("IMAP_PASSWORD", scope="user"):
                 return CommandResponse.error_response(
                     error_details="Email not configured. Set IMAP username and password in settings.",
@@ -1091,12 +1107,13 @@ class EmailCommand(IJarvisCommand):
         if tile_id != "unread":
             raise ValueError(f"Unknown tile {tile_id!r}")
         notice = TileNotice("Connect your email in the Jarvis app to see your unread mail")
-        # Same test as run(): Gmail needs its token; IMAP's factory raises without a login.
+        # Same test as run(): Gmail needs its token; the IMAP and Microsoft factories raise
+        # without a login or a Microsoft sign-in.
         if get_email_provider() == "gmail" and not self._storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user"):
             return notice
         try:
             service = self._get_service()
-        except ValueError:  # IMAP provider without a login
+        except ValueError:  # IMAP provider without a login, or no Microsoft sign-in
             return notice
         # shortcut: fetches only the 5 rows shown, so no "and N more"; count unread if people want it.
         emails = service.search("is:unread in:inbox", max_results=5)

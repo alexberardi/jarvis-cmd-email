@@ -1,7 +1,7 @@
 """Factory for constructing the configured email service backend.
 
-Reads ``EMAIL_PROVIDER`` secret to decide between Gmail (REST API) and
-IMAP/SMTP. Used by both ``email_command.py`` and ``email_alert_agent.py``
+Reads ``EMAIL_PROVIDER`` secret to decide between Gmail (REST API),
+Microsoft Graph (shared Microsoft sign-in) and IMAP/SMTP. Used by both ``email_command.py`` and ``email_alert_agent.py``
 so provider selection is centralized.
 """
 
@@ -9,6 +9,7 @@ from jarvis_command_sdk import JarvisStorage
 
 from .google_gmail_service import GoogleGmailService
 from .imap_email_service import ImapEmailService
+from .microsoft_mail_service import MicrosoftMailService, microsoft_access_token
 
 _storage = JarvisStorage("email")
 
@@ -18,7 +19,7 @@ def get_email_provider() -> str:
     return (_storage.get_secret("EMAIL_PROVIDER", scope="user") or "gmail").lower()
 
 
-def create_email_service() -> GoogleGmailService | ImapEmailService:
+def create_email_service() -> GoogleGmailService | ImapEmailService | MicrosoftMailService:
     """Construct the email service matching ``EMAIL_PROVIDER`` secret.
 
     Returns:
@@ -29,7 +30,14 @@ def create_email_service() -> GoogleGmailService | ImapEmailService:
     """
     provider = get_email_provider()
 
-    # All non-gmail providers use the IMAP/SMTP code path
+    # Outlook / Microsoft 365 through the shared Microsoft sign-in ("outlook" stays IMAP).
+    if provider == "microsoft":
+        token = microsoft_access_token()
+        if not token:
+            raise ValueError("Sign in with Microsoft in the Jarvis app to use Outlook mail")
+        return MicrosoftMailService(token)
+
+    # All other non-gmail providers use the IMAP/SMTP code path
     if provider != "gmail":
         username = _storage.get_secret("IMAP_USERNAME", scope="user")
         password = _storage.get_secret("IMAP_PASSWORD", scope="user")

@@ -171,6 +171,11 @@ class TestImapPresetUsers:
         )
         assert _mod.find_configured_user_ids() == [2, 9]
 
+    def test_microsoft_user_needs_no_mailbox_secrets(self, monkeypatch):
+        # The token is the shared Microsoft sign-in's; the factory checks it per run.
+        _install_fake_secret_service(monkeypatch, [_row("EMAIL_PROVIDER", 4, "Microsoft")])
+        assert _mod.find_configured_user_ids() == [4]
+
 
 class TestMixedAndEdgeCases:
     def test_multiple_users_sorted(self, monkeypatch):
