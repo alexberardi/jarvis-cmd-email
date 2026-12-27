@@ -2,7 +2,7 @@
 
 ## Loop (agents)
 
-**Email (Gmail & IMAP)**: Full email management — list, read, search, send, reply, archive, trash, and star. A Jarvis package (agent, command) that nodes install through Pantry.
+**Email (Gmail, Outlook & IMAP)**: Full email management — list, read, search, send, reply, archive, trash, and star. A Jarvis package (agent, command) that nodes install through Pantry.
 
 **Verify** (what CI runs: `.github/workflows/ci.yml` calls the toolkit's reusable `package-ci.yml`):
 

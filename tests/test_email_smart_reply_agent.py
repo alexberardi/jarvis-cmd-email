@@ -891,6 +891,12 @@ class TestValidateSecretsDiscovery:
         monkeypatch.setattr(_agent_mod, "get_email_provider", lambda: provider)
         assert agent.validate_secrets() == ["IMAP_USERNAME", "IMAP_PASSWORD"]
 
+    def test_microsoft_needs_no_secrets(self, agent, monkeypatch):
+        # The token is the shared Microsoft sign-in's, never an IMAP login.
+        monkeypatch.setattr(_agent_mod, "find_configured_user_ids", lambda: [])
+        monkeypatch.setattr(_agent_mod, "get_email_provider", lambda: "microsoft")
+        assert agent.validate_secrets() == []
+
 
 # ── Per-user execution: ContextVar lifecycle, user-targeted posts, caps ──────
 

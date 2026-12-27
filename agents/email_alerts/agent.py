@@ -161,6 +161,8 @@ class EmailAlertAgent(IJarvisAgent):
         # for the ambient provider, matching email_service_factory's branch:
         # every non-gmail provider uses the IMAP/SMTP code path.
         provider = get_email_provider()
+        if provider == "microsoft":
+            return []  # no secrets: the token comes from the shared Microsoft sign-in
         if provider != "gmail":
             missing: list[str] = []
             if not _storage.get_secret("IMAP_USERNAME"):

@@ -54,7 +54,11 @@ def find_configured_user_ids() -> list[int]:
             provider = (
                 get_secret_value("EMAIL_PROVIDER", "user", user_id=uid) or ""
             ).strip().lower() or "gmail"
-            if provider != "gmail":
+            if provider == "microsoft":
+                # The token lives with the node's shared Microsoft sign-in, not in
+                # secrets; a user without one is skipped when the factory raises.
+                usable.append(uid)
+            elif provider != "gmail":
                 # All non-gmail providers (proton/yahoo/outlook/fastmail/imap)
                 # use the IMAP/SMTP code path — match email_service_factory.
                 if get_secret_value(
