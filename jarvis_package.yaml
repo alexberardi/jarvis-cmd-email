@@ -1,7 +1,7 @@
 name: "email"
 display_name: "Email (Gmail, Outlook & IMAP)"
-description: "Full email management — list, read, search, send, reply, archive, trash, and star; save attachments and stage reply drafts with files. Connect Gmail with one tap, sign in to Outlook / Microsoft 365 with your Microsoft account, or use Yahoo, Proton Mail, Fastmail or any IMAP/SMTP mailbox. Includes VIP alerts and daily digest agent."
-version: "1.8.0"
+description: "Full email management — list, read, search, send, reply, archive, trash, and star; save attachments and stage reply drafts with files. Sign in to Gmail with your Google account, to Outlook / Microsoft 365 with your Microsoft account, or use Yahoo, Proton Mail, Fastmail or any IMAP/SMTP mailbox. Includes VIP alerts and daily digest agent."
+version: "1.9.0"
 min_jarvis_version: "0.1.114"
 # Floors enforced at install since node v0.1.114. This package needs the SDK's
 # JarvisInbox (0.3.3), JarvisSecret value_type "user" (0.3.4) and JarvisSecret
@@ -30,11 +30,13 @@ components:
     name: appointment_scan
     path: agents/appointment_scan/agent.py
 
-# The shared "Continue with Microsoft" sign-in picks the Microsoft Graph path.
-# Gmail keeps its own Connect Gmail sign-in (never the shared Google client).
+# The shared sign-ins pick the provider: "Continue with Microsoft" the Microsoft
+# Graph path, "Continue with Google" Gmail (gmail.modify on the shared Google client).
 sign_ins:
   - provider: microsoft
     setting: {key: EMAIL_PROVIDER, value: microsoft}
+  - provider: google
+    setting: {key: EMAIL_PROVIDER, value: gmail}
 
 packages:
   - name: httpx
@@ -46,19 +48,14 @@ secrets:
     value_type: string
     description: "Email provider: 'gmail' (default), 'microsoft' (Outlook / Microsoft 365 via the Microsoft sign-in), 'yahoo', 'outlook' (IMAP app password), 'proton', 'fastmail', or 'imap'"
     is_sensitive: false
-  - key: GMAIL_CLIENT_ID
-    scope: integration
-    value_type: string
-    description: "Google OAuth client ID (optional — default provided)"
-    is_sensitive: false
   - key: GMAIL_ACCESS_TOKEN
     scope: user
     value_type: string
-    description: "Gmail OAuth access token (auto-populated)"
+    description: "Gmail OAuth access token (legacy: read until the member signs in to Google under Accounts)"
   - key: GMAIL_REFRESH_TOKEN
     scope: user
     value_type: string
-    description: "Gmail OAuth refresh token (auto-populated)"
+    description: "Gmail OAuth refresh token (legacy: read until the member signs in to Google under Accounts)"
   - key: IMAP_HOST
     scope: user
     value_type: string

@@ -31,11 +31,22 @@ from .email_message import (
 )
 
 BASE_URL = "https://gmail.googleapis.com/gmail/v1"
+# Read, send, archive, trash, star and drafts: everything this package does.
+SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
 # Connection-class transport failures: can't reach Google at all (or it never
 # answered). Distinct from HTTP error statuses, which mean Gmail responded.
 _GMAIL_CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout)
 _GMAIL_UNREACHABLE = "Couldn't reach Gmail — the network or Google may be down"
+
+
+def google_access_token() -> str | None:
+    """The asking person's Google token from the shared sign-in, or None."""
+    try:
+        from jarvis_command_sdk import get_access_token  # SDK 0.34.0+
+    except ImportError:
+        return None
+    return get_access_token("google")
 
 
 class GoogleGmailService:
@@ -493,9 +504,12 @@ class GoogleGmailService:
 
     @staticmethod
     def _flag_reauth() -> None:
-        """Flag the google_gmail provider as needing re-authentication."""
+        """Flag the shared Google sign-in as needing re-authentication.
+
+        Legacy members (GMAIL_ACCESS_TOKEN) too: their fix is signing in to Google.
+        """
         try:
             from services.command_auth_service import set_needs_auth
-            set_needs_auth("google_gmail", "401 Unauthorized from Gmail API")
+            set_needs_auth("google", "401 Unauthorized from Gmail API")
         except Exception:
             pass

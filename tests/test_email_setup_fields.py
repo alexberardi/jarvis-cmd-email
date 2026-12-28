@@ -1,6 +1,6 @@
-"""Gmail-first setup: a Gmail user sees only the provider choice (and the
-optional client ID), an IMAP-provider user sees the IMAP/SMTP fields, and the
-setup guide leads with Connect Gmail."""
+"""Gmail-first setup: a Gmail user sees only the provider choice (Gmail signs in
+through the shared Google sign-in), an IMAP-provider user sees the IMAP/SMTP
+fields, and the setup guide leads with Continue with Google."""
 
 import importlib.util
 import os
@@ -35,7 +35,7 @@ def shown(secrets, provider):
 
 @pytest.mark.parametrize("provider,expected", [
     (None, ["EMAIL_PROVIDER"]),
-    ("gmail", ["EMAIL_PROVIDER", "GMAIL_CLIENT_ID"]),
+    ("gmail", ["EMAIL_PROVIDER"]),  # the shared Google sign-in: nothing to type
     ("microsoft", ["EMAIL_PROVIDER"]),  # the shared Microsoft sign-in: nothing to type
     *[(p, IMAP_FIELDS) for p in ("yahoo", "outlook", "proton", "fastmail", "imap")],
 ])
@@ -74,10 +74,10 @@ def test_presets_unchanged():
     }
 
 
-def test_setup_guide_leads_with_connect_gmail():
+def test_setup_guide_leads_with_continue_with_google():
     guide = mod.EmailCommand().setup_guide
     first = guide.strip().splitlines()[0]
-    assert "Connect Gmail" in first
+    assert "Continue with Google" in first and "Connect Gmail" not in guide
     opening = guide.split("Outlook")[0]
     assert "IMAP" not in opening and "OAuth" not in opening
     for name in ("Outlook", "Yahoo", "Proton", "Fastmail"):
@@ -88,7 +88,7 @@ def test_setup_guide_leads_with_connect_gmail():
 def test_authentication_only_for_gmail(monkeypatch, provider, has_auth):
     monkeypatch.setattr(mod, "get_email_provider", lambda: provider)
     auth = mod.EmailCommand().authentication
-    assert (auth is not None and auth.provider == "google_gmail") == has_auth
+    assert (auth is not None and auth.provider == "google") == has_auth
 
 
 def test_microsoft_asks_the_shared_sign_in_for_mail_scopes_only(monkeypatch):
@@ -106,13 +106,33 @@ def test_microsoft_is_an_offered_provider():
     assert "Continue with Microsoft" in cmd.setup_guide
 
 
-def test_manifest_declares_the_microsoft_sign_in():
+def test_gmail_asks_the_shared_google_sign_in_for_gmail_scopes_only(monkeypatch):
+    monkeypatch.setattr(mod, "get_email_provider", lambda: "gmail")
+    auth = mod.EmailCommand().authentication
+    assert (auth.type, auth.provider) == ("oauth", "google")
+    assert auth.scopes == ["https://www.googleapis.com/auth/gmail.modify"]
+    assert not auth.client_id and not auth.native_redirect_uri  # Jarvis owns the shared client
+
+
+def test_run_without_any_google_token_says_so(monkeypatch):
+    import jarvis_command_sdk
+    from unittest.mock import MagicMock
+    monkeypatch.setattr(mod, "get_email_provider", lambda: "gmail")
+    monkeypatch.setattr(jarvis_command_sdk, "get_access_token", lambda provider: None)
+    resp = mod.EmailCommand().run(MagicMock(), action="list")
+    assert not resp.success and "Continue with Google" in resp.error_details
+
+
+def test_manifest_declares_the_microsoft_and_google_sign_ins():
     import yaml
     from jarvis_command_sdk import validate_sign_ins
     with open(os.path.join(_HERE, "..", "jarvis_package.yaml")) as f:
         manifest = yaml.safe_load(f)
     assert validate_sign_ins(manifest) == []
-    assert manifest["sign_ins"] == [{"provider": "microsoft", "setting": {"key": "EMAIL_PROVIDER", "value": "microsoft"}}]
+    assert manifest["sign_ins"] == [
+        {"provider": "microsoft", "setting": {"key": "EMAIL_PROVIDER", "value": "microsoft"}},
+        {"provider": "google", "setting": {"key": "EMAIL_PROVIDER", "value": "gmail"}},
+    ]
     assert manifest["min_sdk_version"] == "0.37.0"
 
 

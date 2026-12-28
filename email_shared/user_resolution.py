@@ -54,19 +54,18 @@ def find_configured_user_ids() -> list[int]:
             provider = (
                 get_secret_value("EMAIL_PROVIDER", "user", user_id=uid) or ""
             ).strip().lower() or "gmail"
-            if provider == "microsoft":
-                # The token lives with the node's shared Microsoft sign-in, not in
-                # secrets; a user without one is skipped when the factory raises.
+            if provider in ("microsoft", "gmail"):
+                # The token lives with the node's shared Microsoft / Google sign-in
+                # (or a legacy GMAIL_ACCESS_TOKEN), not in these rows; a user
+                # without one is skipped when the factory raises.
                 usable.append(uid)
-            elif provider != "gmail":
-                # All non-gmail providers (proton/yahoo/outlook/fastmail/imap)
+            else:
+                # All other providers (proton/yahoo/outlook/fastmail/imap)
                 # use the IMAP/SMTP code path — match email_service_factory.
                 if get_secret_value(
                     "IMAP_USERNAME", "user", user_id=uid
                 ) and get_secret_value("IMAP_PASSWORD", "user", user_id=uid):
                     usable.append(uid)
-            elif get_secret_value("GMAIL_ACCESS_TOKEN", "user", user_id=uid):
-                usable.append(uid)
         return sorted(usable)
     except Exception as e:  # never raise from agent discovery
         logger.warning("Email mailbox user resolution failed", error=str(e))

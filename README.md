@@ -1,6 +1,6 @@
 # jarvis-cmd-email
 
-Email management for [Jarvis](https://github.com/alexberardi/jarvis-node-setup). Supports Gmail (OAuth), Outlook / Microsoft 365 (shared Microsoft sign-in, Microsoft Graph) and IMAP/SMTP.
+Email management for [Jarvis](https://github.com/alexberardi/jarvis-node-setup). Supports Gmail (shared Google sign-in), Outlook / Microsoft 365 (shared Microsoft sign-in, Microsoft Graph) and IMAP/SMTP.
 
 ## Install
 
@@ -30,7 +30,7 @@ python scripts/command_store.py install --url https://github.com/alexberardi/jar
 
 | Provider | Auth | Setup |
 |----------|------|-------|
-| Gmail | OAuth2 | Authenticate via mobile app |
+| Gmail | Shared Google sign-in (gmail.modify); older installs keep their Connect Gmail tokens until they sign in | Continue with Google in Accounts |
 | Outlook / Microsoft 365 (`microsoft`) | Shared Microsoft sign-in (Mail.ReadWrite, Mail.Send) | Continue with Microsoft in Accounts |
 | IMAP (incl. `outlook` with an app password) | Username/Password | Set IMAP_* secrets |
 

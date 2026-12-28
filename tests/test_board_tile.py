@@ -54,11 +54,10 @@ def test_tile_data_lists_unread_mail_with_archive_buttons(cmd):
 
 
 def test_no_gmail_token_is_a_notice(cmd):
-    cmd._storage.get_secret.return_value = None
-    cmd._get_service = MagicMock()
+    # No shared Google sign-in and no legacy token: the factory raises, as for IMAP / Microsoft.
+    cmd._get_service = MagicMock(side_effect=ValueError("Continue with Google in the Jarvis app to use Gmail"))
     data = cmd.tile_data("unread", {}, MagicMock())
     assert isinstance(data, jcs.TileNotice) and "Connect your email" in data.message
-    cmd._get_service.assert_not_called()
 
 
 def test_imap_without_login_is_a_notice(cmd, monkeypatch):

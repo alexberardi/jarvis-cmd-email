@@ -33,6 +33,7 @@ except ImportError:
     logger = logging.getLogger("jarvis-cmd-email")
 
 from jarvis_command_sdk import (
+    get_access_token,
     AgentSchedule,
     Alert,
     IJarvisAgent,
@@ -171,7 +172,7 @@ class EmailAlertAgent(IJarvisAgent):
                 missing.append("IMAP_PASSWORD")
             return missing
         # Gmail
-        if not _storage.get_secret("GMAIL_ACCESS_TOKEN"):
+        if not (get_access_token("google") or _storage.get_secret("GMAIL_ACCESS_TOKEN")):  # shared sign-in, else legacy
             return ["GMAIL_ACCESS_TOKEN"]
         return []
 

@@ -707,3 +707,12 @@ class TestDateAnchor:
         # A correct "today" + a "don't shift to weekday" rule ground the parse.
         assert "TODAY is" in seen["system"]
         assert "do NOT shift" in seen["system"]
+
+
+def test_validate_secrets_gmail_through_the_shared_google_sign_in(agent, monkeypatch):
+    monkeypatch.setattr(_agent_mod, "find_configured_user_ids", lambda: [])
+    monkeypatch.setattr(_agent_mod, "get_email_provider", lambda: "gmail")
+    monkeypatch.setattr(_agent_mod, "get_access_token", lambda p: None)
+    assert agent.validate_secrets() == ["GMAIL_ACCESS_TOKEN"]
+    monkeypatch.setattr(_agent_mod, "get_access_token", lambda p: "g-tok" if p == "google" else None)
+    assert agent.validate_secrets() == []

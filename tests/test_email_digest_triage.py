@@ -221,6 +221,12 @@ class TestValidateSecretsDiscovery:
         monkeypatch.setattr(_agent_mod, "get_email_provider", lambda: "gmail")
         assert agent.validate_secrets() == ["GMAIL_ACCESS_TOKEN"]
 
+    def test_gmail_shared_google_sign_in_needs_no_secrets(self, agent, monkeypatch):
+        monkeypatch.setattr(_agent_mod, "find_configured_user_ids", lambda: [])
+        monkeypatch.setattr(_agent_mod, "get_email_provider", lambda: "gmail")
+        monkeypatch.setattr(_agent_mod, "get_access_token", lambda p: "g-tok" if p == "google" else None)
+        assert agent.validate_secrets() == []
+
     @pytest.mark.parametrize("provider", ["proton", "yahoo", "outlook", "fastmail", "imap"])
     def test_fails_with_no_users_imap_branch(self, agent, monkeypatch, provider):
         # Every non-gmail provider (IMAP presets included) must report the

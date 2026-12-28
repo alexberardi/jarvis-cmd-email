@@ -1,13 +1,13 @@
 """Factory for constructing the configured email service backend.
 
-Reads ``EMAIL_PROVIDER`` secret to decide between Gmail (REST API),
+Reads ``EMAIL_PROVIDER`` secret to decide between Gmail (REST API, shared Google sign-in),
 Microsoft Graph (shared Microsoft sign-in) and IMAP/SMTP. Used by both ``email_command.py`` and ``email_alert_agent.py``
 so provider selection is centralized.
 """
 
 from jarvis_command_sdk import JarvisStorage
 
-from .google_gmail_service import GoogleGmailService
+from .google_gmail_service import GoogleGmailService, google_access_token
 from .imap_email_service import ImapEmailService
 from .microsoft_mail_service import MicrosoftMailService, microsoft_access_token
 
@@ -17,6 +17,12 @@ _storage = JarvisStorage("email")
 def get_email_provider() -> str:
     """Return the configured email provider name (lowercase)."""
     return (_storage.get_secret("EMAIL_PROVIDER", scope="user") or "gmail").lower()
+
+
+def gmail_access_token() -> str | None:
+    """The shared Google sign-in's token, else the legacy package-stored one
+    (kept until that member signs in to Google under Accounts)."""
+    return google_access_token() or _storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user")
 
 
 def create_email_service() -> GoogleGmailService | ImapEmailService | MicrosoftMailService:
@@ -57,13 +63,8 @@ def create_email_service() -> GoogleGmailService | ImapEmailService | MicrosoftM
             provider=provider,  # names the server in connection errors ("Proton Mail Bridge")
         )
 
-    # Default: Gmail (tokens are per-user, client_id is shared)
-    access_token = _storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user")
-    refresh_token = _storage.get_secret("GMAIL_REFRESH_TOKEN", scope="user")
-    client_id = _storage.get_secret("GMAIL_CLIENT_ID")
-
-    return GoogleGmailService(
-        access_token=access_token or "",
-        refresh_token=refresh_token or "",
-        client_id=client_id or "",
-    )
+    # Default: Gmail through the shared Google sign-in
+    access_token = gmail_access_token()
+    if not access_token:
+        raise ValueError("Continue with Google in the Jarvis app to use Gmail")
+    return GoogleGmailService(access_token=access_token, refresh_token="", client_id="")
