@@ -39,6 +39,7 @@ from jarvis_command_sdk import (
     PreRouteResult,
     ProposableAction,
     RequestInformation,
+    get_access_token,
     callback,
     get_current_user_id,
 )
@@ -66,10 +67,6 @@ from email_shared import attachments
 from email_shared.email_message import EmailConnectionError, EmailMessage, extract_email
 from email_shared.email_service_factory import create_email_service, get_email_provider
 from email_shared.triage import build_triage_body, build_triage_payload
-
-# Default OAuth client ID — shipped with Jarvis so users don't need to create
-# their own Google Cloud project. Override via GMAIL_CLIENT_ID secret if needed.
-_DEFAULT_CLIENT_ID = "683175564329-24fi9h6hck48hfrbjhb24vf12680e5ec.apps.googleusercontent.com"
 
 # Ordinal words -> integers for voice ("read the third email")
 _ORDINALS: dict[str, int] = {
@@ -251,7 +248,6 @@ def _age(delta: timedelta) -> str:
 # until the user picks an IMAP provider ("microsoft" signs in, nothing to type).
 _IMAP_PROVIDERS = ["yahoo", "outlook", "proton", "fastmail", "imap"]
 _SHOW_IMAP = {"EMAIL_PROVIDER": _IMAP_PROVIDERS}
-_SHOW_GMAIL = {"EMAIL_PROVIDER": ["gmail"]}
 
 
 class EmailCommand(IJarvisCommand):
@@ -363,7 +359,7 @@ class EmailCommand(IJarvisCommand):
 
     @property
     def setup_guide(self) -> str | None:
-        return """**Connect Gmail** — tap **Connect Gmail** and sign in with your Google account. That's it: there is nothing to type.
+        return """**Gmail** — tap **Continue with Google** under Accounts and sign in with your Google account. That's it: there is nothing to type.
 
 **Outlook or Microsoft 365?** Pick **microsoft** under **Email Provider** and tap **Continue with Microsoft** under Accounts. Nothing to type either.
 
@@ -377,9 +373,6 @@ class EmailCommand(IJarvisCommand):
 """
 
     # -- Secrets & Auth ---------------------------------------------------------
-
-    def _get_client_id(self) -> str:
-        return self._storage.get_secret("GMAIL_CLIENT_ID") or _DEFAULT_CLIENT_ID
 
     @property
     def required_secrets(self) -> List[IJarvisSecret]:
@@ -454,15 +447,6 @@ class EmailCommand(IJarvisCommand):
                 show_when=_SHOW_IMAP,
             ),
         ])
-        base.append(
-            JarvisSecret(
-                "GMAIL_CLIENT_ID",
-                "Google OAuth client ID for Gmail (optional — a default is provided)",
-                "integration", "string", required=False, is_sensitive=False,
-                friendly_name="Client ID (optional)",
-                show_when=_SHOW_GMAIL,
-            ),
-        )
         return base
 
     @property
@@ -493,20 +477,14 @@ class EmailCommand(IJarvisCommand):
                     },
                 },
             ),
-            # Gmail secrets (client ID is shared, tokens are per-user)
+            # Legacy Gmail tokens from the old Connect Gmail sign-in: read until
+            # that member signs in to Google under Accounts (the shared sign-in).
             JarvisSecret(
-                "GMAIL_CLIENT_ID",
-                "Google OAuth client ID for Gmail (optional — a default is provided)",
-                "integration", "string", required=False, is_sensitive=False,
-                friendly_name="Client ID (optional)",
-                show_when=_SHOW_GMAIL,
-            ),
-            JarvisSecret(
-                "GMAIL_ACCESS_TOKEN", "Gmail OAuth access token",
+                "GMAIL_ACCESS_TOKEN", "Gmail OAuth access token (legacy; Gmail now uses the Google sign-in)",
                 "user", "string", friendly_name="Access Token",
             ),
             JarvisSecret(
-                "GMAIL_REFRESH_TOKEN", "Gmail OAuth refresh token",
+                "GMAIL_REFRESH_TOKEN", "Gmail OAuth refresh token (legacy; Gmail now uses the Google sign-in)",
                 "user", "string", friendly_name="Refresh Token",
             ),
             # IMAP settings (all per-user)
@@ -575,27 +553,13 @@ class EmailCommand(IJarvisCommand):
             return AuthenticationConfig(type="oauth", provider="microsoft", scopes=SCOPES)
         if provider != "gmail":
             return None  # IMAP providers use username/password secrets, no OAuth
-        client_id = self._get_client_id()
-        if not client_id:
-            return None
-        return AuthenticationConfig(
-            type="oauth",
-            provider="google_gmail",
-            friendly_name="Gmail",
-            client_id=client_id,
-            keys=["access_token", "refresh_token"],
-            authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
-            exchange_url="https://oauth2.googleapis.com/token",
-            scopes=["https://www.googleapis.com/auth/gmail.modify"],
-            supports_pkce=True,
-            extra_authorize_params={"access_type": "offline", "prompt": "consent"},
-            requires_background_refresh=True,
-            refresh_token_secret_key="GMAIL_REFRESH_TOKEN",
-            native_redirect_uri="com.googleusercontent.apps.683175564329-24fi9h6hck48hfrbjhb24vf12680e5ec:/oauthredirect",
-        )
+        from email_shared.google_gmail_service import SCOPES as GMAIL_SCOPES
+        return AuthenticationConfig(type="oauth", provider="google", scopes=GMAIL_SCOPES)
 
     def store_auth_values(self, values: dict[str, str]) -> None:
-        """Store Gmail OAuth tokens from the mobile OAuth callback.
+        """Store legacy Gmail OAuth tokens (the old Connect Gmail flow's refreshes).
+
+        The shared Google sign-in never calls this: its tokens stay with the node.
 
         Tokens are user-scoped — the caller (node auth pull / token refresh
         agent) sets the SDK user ContextVar to the token owner. Without an
@@ -968,10 +932,10 @@ class EmailCommand(IJarvisCommand):
                     context_data={"error": "Not configured"},
                 )
         else:
-            access_token = self._storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user")
-            if not access_token:
+            # Shared Google sign-in first, else the legacy token (as the factory does).
+            if not (get_access_token("google") or self._storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user")):
                 return CommandResponse.error_response(
-                    error_details="Gmail not authenticated. Complete OAuth setup first.",
+                    error_details="Gmail not connected. Tap Continue with Google in the Jarvis app.",
                     context_data={"error": "Not authenticated"},
                 )
 
@@ -1107,13 +1071,9 @@ class EmailCommand(IJarvisCommand):
         if tile_id != "unread":
             raise ValueError(f"Unknown tile {tile_id!r}")
         notice = TileNotice("Connect your email in the Jarvis app to see your unread mail")
-        # Same test as run(): Gmail needs its token; the IMAP and Microsoft factories raise
-        # without a login or a Microsoft sign-in.
-        if get_email_provider() == "gmail" and not self._storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user"):
-            return notice
         try:
             service = self._get_service()
-        except ValueError:  # IMAP provider without a login, or no Microsoft sign-in
+        except ValueError:  # IMAP provider without a login, or no Google / Microsoft sign-in
             return notice
         # shortcut: fetches only the 5 rows shown, so no "and N more"; count unread if people want it.
         emails = service.search("is:unread in:inbox", max_results=5)

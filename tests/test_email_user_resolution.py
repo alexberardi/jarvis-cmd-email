@@ -87,18 +87,20 @@ class TestGmailUsers:
         assert _mod.find_configured_user_ids() == [1]
 
     def test_default_provider_is_gmail_when_no_provider_row(self, monkeypatch):
-        # EMAIL_PROVIDER absent → gmail branch → token required
+        # EMAIL_PROVIDER absent → gmail branch, not IMAP (no IMAP_PASSWORD asked for)
         _install_fake_secret_service(
             monkeypatch,
             [_row("IMAP_USERNAME", 1, "alex@example.com")],  # candidate, but gmail branch
         )
-        assert _mod.find_configured_user_ids() == []
+        assert _mod.find_configured_user_ids() == [1]
 
-    def test_gmail_user_without_token_is_unusable(self, monkeypatch):
+    def test_gmail_user_without_legacy_token_is_usable(self, monkeypatch):
+        # The token lives with the shared Google sign-in, not in secrets; a user
+        # without one is skipped when the factory raises (like microsoft).
         _install_fake_secret_service(
             monkeypatch, [_row("EMAIL_PROVIDER", 1, "gmail")]
         )
-        assert _mod.find_configured_user_ids() == []
+        assert _mod.find_configured_user_ids() == [1]
 
     def test_empty_provider_value_means_gmail(self, monkeypatch):
         _install_fake_secret_service(
@@ -198,7 +200,8 @@ class TestMixedAndEdgeCases:
 
     def test_empty_credential_values_are_unusable(self, monkeypatch):
         _install_fake_secret_service(
-            monkeypatch, [_row("GMAIL_ACCESS_TOKEN", 1, "")]
+            monkeypatch,
+            [_row("EMAIL_PROVIDER", 1, "imap"), _row("IMAP_USERNAME", 1, ""), _row("IMAP_PASSWORD", 1, "")],
         )
         assert _mod.find_configured_user_ids() == []
 
