@@ -359,9 +359,9 @@ class EmailCommand(IJarvisCommand):
 
     @property
     def setup_guide(self) -> str | None:
-        return """**Gmail** — tap **Continue with Google** under Accounts and sign in with your Google account. That's it: there is nothing to type.
+        return """**Gmail**: sign in to Google in Jarvis (the Sign in part of this add-on's page, or Accounts) and allow Gmail. Already signed in to Google for Calendar? Tap **Sign in again** there so Jarvis may read your Gmail too. Nothing to type.
 
-**Outlook or Microsoft 365?** Pick **microsoft** under **Email Provider** and tap **Continue with Microsoft** under Accounts. Nothing to type either.
+**Outlook or Microsoft 365?** Pick **microsoft** under **Email Provider** and sign in to Microsoft the same way. Nothing to type either.
 
 **Use Yahoo, Proton, Fastmail, or Outlook with an app password?** Pick it under **Email Provider**. The server settings fill in for you; you only enter your email address and a password.
 
@@ -922,7 +922,7 @@ class EmailCommand(IJarvisCommand):
             from email_shared.microsoft_mail_service import microsoft_access_token
             if not microsoft_access_token():
                 return CommandResponse.error_response(
-                    error_details="Outlook not connected. Tap Continue with Microsoft in the Jarvis app.",
+                    error_details="Outlook not connected. Sign in to Microsoft on the Email add-on's page in Jarvis.",
                     context_data={"error": "Not authenticated"},
                 )
         elif provider != "gmail":
@@ -935,7 +935,7 @@ class EmailCommand(IJarvisCommand):
             # Shared Google sign-in first, else the legacy token (as the factory does).
             if not (get_access_token("google") or self._storage.get_secret("GMAIL_ACCESS_TOKEN", scope="user")):
                 return CommandResponse.error_response(
-                    error_details="Gmail not connected. Tap Continue with Google in the Jarvis app.",
+                    error_details="Gmail not connected. Sign in to Google on the Email add-on's page in Jarvis.",
                     context_data={"error": "Not authenticated"},
                 )
 
