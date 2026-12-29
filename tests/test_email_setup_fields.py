@@ -1,6 +1,6 @@
 """Gmail-first setup: a Gmail user sees only the provider choice (Gmail signs in
 through the shared Google sign-in), an IMAP-provider user sees the IMAP/SMTP
-fields, and the setup guide leads with Continue with Google."""
+fields, and the setup guide leads with the Google sign-in."""
 
 import importlib.util
 import os
@@ -77,7 +77,7 @@ def test_presets_unchanged():
 def test_setup_guide_leads_with_continue_with_google():
     guide = mod.EmailCommand().setup_guide
     first = guide.strip().splitlines()[0]
-    assert "Continue with Google" in first and "Connect Gmail" not in guide
+    assert "sign in to Google" in first and "Connect Gmail" in first
     opening = guide.split("Outlook")[0]
     assert "IMAP" not in opening and "OAuth" not in opening
     for name in ("Outlook", "Yahoo", "Proton", "Fastmail"):
@@ -103,7 +103,7 @@ def test_microsoft_is_an_offered_provider():
     cmd = mod.EmailCommand()
     for secrets in (cmd.required_secrets, cmd.all_possible_secrets):
         assert "microsoft" in secrets[0].enum_values
-    assert "Continue with Microsoft" in cmd.setup_guide
+    assert "sign in to Microsoft" in cmd.setup_guide
 
 
 def test_gmail_asks_the_shared_google_sign_in_for_gmail_scopes_only(monkeypatch):
@@ -120,7 +120,7 @@ def test_run_without_any_google_token_says_so(monkeypatch):
     monkeypatch.setattr(mod, "get_email_provider", lambda: "gmail")
     monkeypatch.setattr(jarvis_command_sdk, "get_access_token", lambda provider: None)
     resp = mod.EmailCommand().run(MagicMock(), action="list")
-    assert not resp.success and "Continue with Google" in resp.error_details
+    assert not resp.success and "Sign in to Google" in resp.error_details
 
 
 def test_manifest_declares_the_microsoft_and_google_sign_ins():
@@ -142,4 +142,4 @@ def test_run_without_a_microsoft_sign_in_says_so(monkeypatch):
     monkeypatch.setattr(mod, "get_email_provider", lambda: "microsoft")
     monkeypatch.setattr(jarvis_command_sdk, "get_access_token", lambda provider: None)
     resp = mod.EmailCommand().run(MagicMock(), action="list")
-    assert not resp.success and "Continue with Microsoft" in resp.error_details
+    assert not resp.success and "Sign in to Microsoft" in resp.error_details

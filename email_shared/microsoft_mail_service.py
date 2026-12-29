@@ -108,7 +108,13 @@ class MicrosoftMailService:
             raise
         except Exception as e:
             logger.error("Microsoft Graph search failed", error=str(e))
-            return []
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if status == 403:
+                raise RuntimeError(
+                    "Jarvis isn't allowed to read this Outlook mailbox. Sign in to Microsoft again "
+                    "on the Email add-on's page in Jarvis."
+                ) from e
+            raise RuntimeError(f"Outlook couldn't search your mail right now (HTTP {status or 'error'}).") from e
 
     def fetch_unread(self, max_results: int = 10) -> list[EmailMessage]:
         return self.search("is:unread in:inbox", max_results=max_results)

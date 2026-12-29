@@ -716,3 +716,12 @@ def test_validate_secrets_gmail_through_the_shared_google_sign_in(agent, monkeyp
     assert agent.validate_secrets() == ["GMAIL_ACCESS_TOKEN"]
     monkeypatch.setattr(_agent_mod, "get_access_token", lambda p: "g-tok" if p == "google" else None)
     assert agent.validate_secrets() == []
+
+
+def test_a_refused_mailbox_skips_only_that_member(agent, monkeypatch):
+    # 12-29: a Calendar-only Google sign-in makes Gmail answer 403, which search now raises;
+    # it must stay that member's, not end the household's scan.
+    service = MagicMock()
+    service.search.side_effect = RuntimeError("Jarvis isn't allowed to read this Gmail yet.")
+    monkeypatch.setattr(_agent_mod, "create_email_service", lambda: service)
+    assert agent._run_for_user(1, 5) == 0

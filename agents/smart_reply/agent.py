@@ -254,6 +254,10 @@ class SmartReplyAgent(IJarvisAgent):
             # Swallowing here keeps the scheduler's 3-strike auto-disable
             # from tripping so we keep probing every tick.
             return 0, e.description, False
+        except RuntimeError as e:
+            # A refusal is this member's alone and not an outage: log it, go on with the household.
+            logger.warning("Smart reply: mailbox refused", user_id=uid, error=str(e))
+            return 0, None, False
 
         candidates = [e for e in emails if not self._already_drafted(uid, e.id)]
 

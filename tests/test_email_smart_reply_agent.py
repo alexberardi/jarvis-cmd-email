@@ -978,3 +978,12 @@ class TestPerUserRun:
 
         visited = [c for c in context_calls if c is not None]
         assert visited == [1, 2, 3, 4, 5]
+
+
+def test_a_refused_mailbox_is_reported_for_that_member_only(monkeypatch):
+    agent = _agent_mod.SmartReplyAgent()
+    service = MagicMock()
+    service.search.side_effect = RuntimeError("Jarvis isn't allowed to read this Gmail yet.")
+    monkeypatch.setattr(_agent_mod, "create_email_service", lambda: service)
+    # Not an outage: no household-wide "can't reach the email server" notice.
+    assert agent._run_for_user(1, "", 5) == (0, None, False)

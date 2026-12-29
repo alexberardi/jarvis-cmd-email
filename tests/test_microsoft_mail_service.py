@@ -144,9 +144,10 @@ def test_transport_failure_is_a_connection_error(monkeypatch, svc):
         svc.fetch_message("x")
 
 
-def test_server_error_reads_as_no_results(monkeypatch, svc):
+def test_server_error_is_said_not_read_as_no_results(monkeypatch, svc):
     FakeGraph(monkeypatch, (500, {}))
-    assert svc.search("is:unread in:inbox") == []
+    with pytest.raises(RuntimeError, match="Outlook"):
+        svc.search("is:unread in:inbox")
 
 
 def test_fetch_message_gets_the_text_body(monkeypatch, svc):
