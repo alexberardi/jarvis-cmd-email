@@ -985,4 +985,5 @@ def test_a_refused_mailbox_is_reported_for_that_member_only(monkeypatch):
     service = MagicMock()
     service.search.side_effect = RuntimeError("Jarvis isn't allowed to read this Gmail yet.")
     monkeypatch.setattr(_agent_mod, "create_email_service", lambda: service)
-    assert agent._run_for_user(1, "", 5) == (0, "Jarvis isn't allowed to read this Gmail yet.", False)
+    # Not an outage: no household-wide "can't reach the email server" notice.
+    assert agent._run_for_user(1, "", 5) == (0, None, False)
