@@ -20,7 +20,7 @@ def get_email_provider() -> str:
     if chosen:
         return chosen.lower()
     # Unset: a member signed in to Microsoft only uses that sign-in (as Calendar does); else Gmail.
-    if microsoft_access_token() and not google_access_token():
+    if microsoft_access_token() and not gmail_access_token():
         return "microsoft"
     return "gmail"
 

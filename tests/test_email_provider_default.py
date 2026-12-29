@@ -30,3 +30,11 @@ def test_google_both_or_none_use_gmail(monkeypatch):
 def test_explicit_choice_wins(monkeypatch):
     _setup(monkeypatch, "Yahoo", None, "ms-token")
     assert f.get_email_provider() == "yahoo"
+
+
+def test_legacy_gmail_token_keeps_gmail(monkeypatch):
+    # An old Connect Gmail token (no shared Google sign-in) plus a Microsoft sign-in stays on Gmail.
+    monkeypatch.setattr(f._storage, "get_secret", lambda key, scope=None: {"GMAIL_ACCESS_TOKEN": "legacy"}.get(key))
+    monkeypatch.setattr(f, "google_access_token", lambda: None)
+    monkeypatch.setattr(f, "microsoft_access_token", lambda: "ms-token")
+    assert f.get_email_provider() == "gmail"
