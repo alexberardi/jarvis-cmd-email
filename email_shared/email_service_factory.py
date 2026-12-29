@@ -16,7 +16,13 @@ _storage = JarvisStorage("email")
 
 def get_email_provider() -> str:
     """Return the configured email provider name (lowercase)."""
-    return (_storage.get_secret("EMAIL_PROVIDER", scope="user") or "gmail").lower()
+    chosen = _storage.get_secret("EMAIL_PROVIDER", scope="user")
+    if chosen:
+        return chosen.lower()
+    # Unset: a member signed in to Microsoft only uses that sign-in (as Calendar does); else Gmail.
+    if microsoft_access_token() and not google_access_token():
+        return "microsoft"
+    return "gmail"
 
 
 def gmail_access_token() -> str | None:
