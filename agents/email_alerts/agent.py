@@ -262,6 +262,10 @@ class EmailAlertAgent(IJarvisAgent):
             # Swallowing here keeps the scheduler's 3-strike auto-disable
             # from tripping so we keep probing every tick.
             return [], 0, e.description, False
+        except RuntimeError as e:
+            # A refusal (no Gmail access, expired sign-in) is this member's alone: say it
+            # for them and go on with the household.
+            return [], 0, str(e), False
 
         # Load config from secrets (integration scope — shared across users)
         vip_senders = self._load_vip_senders()

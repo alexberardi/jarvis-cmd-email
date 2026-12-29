@@ -246,6 +246,10 @@ class AppointmentScanAgent(IJarvisAgent):
             # Mailbox unreachable — must never read as "no appointments".
             logger.warning("Appointment scan: search failed", error=e.description)
             return 0
+        except RuntimeError as e:
+            # A refusal is this member's alone: skip them, keep scanning the household.
+            logger.warning("Appointment scan: mailbox refused", error=str(e))
+            return 0
 
         # 'Never suggest this again' blocklist for this user (fail-open on fetch).
         signals = self._fetch_suppression_signals(uid)

@@ -254,6 +254,9 @@ class SmartReplyAgent(IJarvisAgent):
             # Swallowing here keeps the scheduler's 3-strike auto-disable
             # from tripping so we keep probing every tick.
             return 0, e.description, False
+        except RuntimeError as e:
+            # A refusal is this member's alone: report it and go on with the household.
+            return 0, str(e), False
 
         candidates = [e for e in emails if not self._already_drafted(uid, e.id)]
 
