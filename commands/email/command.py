@@ -359,7 +359,7 @@ class EmailCommand(IJarvisCommand):
 
     @property
     def setup_guide(self) -> str | None:
-        return """**Gmail**: sign in to Google in Jarvis (the Sign in part of this add-on's page, or Accounts) and allow Gmail. Already signed in to Google for Calendar? Tap **Sign in again** there so Jarvis may read your Gmail too. Nothing to type.
+        return """**Gmail**: sign in to Google in Jarvis (the Sign in part of this add-on's page, or Accounts) and allow Gmail. Already signed in to Google for Calendar? Tap **Connect Gmail** there so Jarvis may read your Gmail too. Nothing to type.
 
 **Outlook or Microsoft 365?** Pick **microsoft** under **Email Provider** and sign in to Microsoft the same way. Nothing to type either.
 

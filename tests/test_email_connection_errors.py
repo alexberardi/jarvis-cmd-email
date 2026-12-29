@@ -268,7 +268,7 @@ class TestGmailConnectionErrors:
         # The shared Google sign-in without the Gmail scope: Gmail answers 403.
         req = httpx.Request("GET", "https://gmail.googleapis.com/gmail/v1/users/me/messages")
         monkeypatch.setattr(_gmail_mod.httpx, "get", lambda *a, **kw: httpx.Response(403, request=req))
-        with pytest.raises(RuntimeError, match="Gmail access"):
+        with pytest.raises(RuntimeError, match="Connect Gmail"):
             gmail.search("is:unread")
 
 

@@ -39,8 +39,8 @@ SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 _GMAIL_CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout)
 _GMAIL_UNREACHABLE = "Couldn't reach Gmail — the network or Google may be down"
 _GMAIL_NO_ACCESS = (
-    "Jarvis isn't allowed to read this Gmail yet. Open the Email add-on in Jarvis and "
-    "sign in to Google again to give it Gmail access."
+    "Jarvis isn't allowed to read this Gmail yet. Open the Email add-on in Jarvis "
+    "(Add-ons) and tap Connect Gmail."
 )
 
 

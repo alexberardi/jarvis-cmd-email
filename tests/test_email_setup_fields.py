@@ -77,7 +77,7 @@ def test_presets_unchanged():
 def test_setup_guide_leads_with_continue_with_google():
     guide = mod.EmailCommand().setup_guide
     first = guide.strip().splitlines()[0]
-    assert "sign in to Google" in first and "Sign in again" in first and "Connect Gmail" not in guide
+    assert "sign in to Google" in first and "Connect Gmail" in first and "Connect Gmail" not in guide
     opening = guide.split("Outlook")[0]
     assert "IMAP" not in opening and "OAuth" not in opening
     for name in ("Outlook", "Yahoo", "Proton", "Fastmail"):
