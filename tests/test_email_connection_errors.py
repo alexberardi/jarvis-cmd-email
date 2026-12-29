@@ -252,8 +252,7 @@ class TestGmailConnectionErrors:
             gmail.fetch_message("m-1")
 
     def test_401_still_flags_reauth_and_returns_empty(self, gmail, monkeypatch):
-        # The 401 → _flag_reauth + RuntimeError path stays EXACTLY as-is:
-        # reauth is flagged and search returns [] (no EmailConnectionError).
+        # 401: reauth is flagged and the error is said, never an empty inbox.
         flag = MagicMock()
         monkeypatch.setattr(_gmail_mod.GoogleGmailService, "_flag_reauth", flag)
         monkeypatch.setattr(
@@ -261,8 +260,16 @@ class TestGmailConnectionErrors:
             "get",
             lambda *a, **kw: SimpleNamespace(status_code=401),
         )
-        assert gmail.search("is:unread") == []
+        with pytest.raises(RuntimeError, match="re-authenticate"):
+            gmail.search("is:unread")
         flag.assert_called_once()
+
+    def test_403_says_gmail_access_is_missing(self, gmail, monkeypatch):
+        # The shared Google sign-in without the Gmail scope: Gmail answers 403.
+        req = httpx.Request("GET", "https://gmail.googleapis.com/gmail/v1/users/me/messages")
+        monkeypatch.setattr(_gmail_mod.httpx, "get", lambda *a, **kw: httpx.Response(403, request=req))
+        with pytest.raises(RuntimeError, match="Gmail access"):
+            gmail.search("is:unread")
 
 
 # ── Command: spoken error at dispatch, clean callback errors ─────────────────

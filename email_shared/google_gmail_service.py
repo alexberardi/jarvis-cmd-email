@@ -38,6 +38,17 @@ SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 # answered). Distinct from HTTP error statuses, which mean Gmail responded.
 _GMAIL_CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout)
 _GMAIL_UNREACHABLE = "Couldn't reach Gmail — the network or Google may be down"
+_GMAIL_NO_ACCESS = (
+    "Jarvis isn't allowed to read this Gmail yet. Open the Email add-on in Jarvis and "
+    "sign in to Google again to give it Gmail access."
+)
+
+
+def _gmail_status_error(e: httpx.HTTPStatusError) -> RuntimeError:
+    """A refused Gmail call as an error to say, never an empty mailbox."""
+    if e.response.status_code == 403:
+        return RuntimeError(_GMAIL_NO_ACCESS)
+    return RuntimeError(f"Gmail refused the request (HTTP {e.response.status_code}).")
 
 
 def google_access_token() -> str | None:
@@ -120,10 +131,12 @@ class GoogleGmailService:
             raise
         except httpx.HTTPStatusError as e:
             logger.error("Gmail API error", status_code=e.response.status_code, detail=str(e))
-            return []
+            raise _gmail_status_error(e) from e
+        except RuntimeError:
+            raise
         except Exception as e:
             logger.error("Gmail request failed", error=str(e))
-            return []
+            raise RuntimeError(f"Gmail search failed: {e}") from e
 
     def fetch_unread(self, max_results: int = 10) -> list[EmailMessage]:
         """Fetch recent unread messages from the inbox."""

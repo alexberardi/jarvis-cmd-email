@@ -108,7 +108,7 @@ class MicrosoftMailService:
             raise
         except Exception as e:
             logger.error("Microsoft Graph search failed", error=str(e))
-            return []
+            raise RuntimeError(f"Outlook refused the search: {e}") from e
 
     def fetch_unread(self, max_results: int = 10) -> list[EmailMessage]:
         return self.search("is:unread in:inbox", max_results=max_results)

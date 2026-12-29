@@ -1,7 +1,7 @@
 name: "email"
 display_name: "Email (Gmail, Outlook & IMAP)"
 description: "Full email management — list, read, search, send, reply, archive, trash, and star; save attachments and stage reply drafts with files. Sign in to Gmail with your Google account, to Outlook / Microsoft 365 with your Microsoft account, or use Yahoo, Proton Mail, Fastmail or any IMAP/SMTP mailbox. Includes VIP alerts and daily digest agent."
-version: "1.9.0"
+version: "1.9.1"
 min_jarvis_version: "0.1.114"
 # Floors enforced at install since node v0.1.114. This package needs the SDK's
 # JarvisInbox (0.3.3), JarvisSecret value_type "user" (0.3.4) and JarvisSecret
